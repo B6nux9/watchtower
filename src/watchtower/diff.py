@@ -16,6 +16,10 @@ def compute_diff(old: Snapshot | None, new: Snapshot) -> DiffResult:
     - key 在 new 不在 old → added
     - key 在 old 不在 new → removed
     - key 都在、某 field 值不等 → 每个变化的 field 一条 modified
+
+    已知边缘情况(MVP 不处理):modified 只遍历 new 的字段,某字段"在旧
+    快照有、新快照没有"时不产出任何 Change,静默略过。watch_fields 是固定
+    配置,正常不触发;但改了 watch_fields 或 API 停返某字段时会遇到。
     """
     changes: list[Change] = []
     stats = {"added": 0, "removed": 0, "modified": 0, "filtered": 0}
