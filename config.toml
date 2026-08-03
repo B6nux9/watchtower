@@ -1,0 +1,17 @@
+# Watchtower 配置(SPEC 第 5 节)。stdlib tomllib 解析。
+# M4 接入 clinicaltrials_v2 adapter 前,`watchtower run` 会因该 adapter 未注册
+# 报"配置错误"退出(码 1);`watchtower diff` / `validate` 现在即可用。
+
+[[sources]]
+id = "clinicaltrials"
+adapter = "clinicaltrials_v2"
+enabled = true
+watch_fields = ["overallStatus", "phase", "enrollmentCount", "completionDate"]
+
+[sources.params]
+query = "..."
+max_records = 500
+
+[[sources.filters]]
+type = "ignore_fields"
+fields = ["lastUpdatePostDate"]

@@ -133,17 +133,23 @@ def compute_diff(old: Snapshot | None, new: Snapshot) -> DiffResult: ...
 
 配置驱动的规则链,按序应用于 `list[Change]`:
 
-```yaml
-filters:
-  - type: normalize_whitespace      # diff 前规范化:trim、压缩连续空白
-  - type: ignore_fields             # 完全忽略某些字段的变化
-    fields: [lastUpdatePostDate]
-  - type: ignore_transitions        # 忽略特定值迁移
-    field: overallStatus
-    from: "RECRUITING"
-    to: "ACTIVE_NOT_RECRUITING"
-  - type: only_kinds                # 只保留某些变更类型
-    kinds: [added, modified]
+```toml
+[[filters]]
+type = "normalize_whitespace"        # 规范化后等价即丢弃(filter 层判等价,不改值)
+
+[[filters]]
+type = "ignore_fields"               # 完全忽略某些字段的变化
+fields = ["lastUpdatePostDate"]
+
+[[filters]]
+type = "ignore_transitions"          # 忽略特定值迁移
+field = "overallStatus"
+from = "RECRUITING"
+to = "ACTIVE_NOT_RECRUITING"
+
+[[filters]]
+type = "only_kinds"                  # 只保留某些变更类型
+kinds = ["added", "modified"]
 ```
 
 - 被过滤的变更计入 `stats["filtered"]`,不进报告
@@ -174,20 +180,22 @@ def render(result: DiffResult) -> str: ...
 
 ## 5. 配置
 
-单文件 `config.yaml`:
+单文件 `config.toml`(用 stdlib `tomllib` 解析,不引 PyYAML):
 
-```yaml
-sources:
-  - id: clinicaltrials
-    adapter: clinicaltrials_v2
-    enabled: true
-    params:
-      query: "..."            # adapter 自定义参数
-      max_records: 500
-    watch_fields: [overallStatus, phase, enrollmentCount, completionDate]
-    filters:
-      - type: ignore_fields
-        fields: [lastUpdatePostDate]
+```toml
+[[sources]]
+id = "clinicaltrials"
+adapter = "clinicaltrials_v2"
+enabled = true
+watch_fields = ["overallStatus", "phase", "enrollmentCount", "completionDate"]
+
+[sources.params]                 # adapter 自定义参数
+query = "..."
+max_records = 500
+
+[[sources.filters]]
+type = "ignore_fields"
+fields = ["lastUpdatePostDate"]
 ```
 
 - 用 pydantic 校验配置,启动时校验失败立即报错退出
@@ -207,7 +215,7 @@ uv run watchtower validate                        # 只校验配置
 
 ```
 watchtower/
-├── config.yaml
+├── config.toml
 ├── pyproject.toml
 ├── src/watchtower/
 │   ├── models.py          # 第 3 节数据模型

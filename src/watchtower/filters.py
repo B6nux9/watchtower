@@ -35,7 +35,7 @@ from .models import Change, DiffResult
 class Filter(BaseModel):
     """所有 filter 的基类;子类用 Literal 覆盖 type 并实现 apply。"""
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid")
 
     type: str
 
@@ -170,11 +170,14 @@ class IgnoreFieldsFilter(PredicateFilter):
 class IgnoreTransitionsFilter(PredicateFilter):
     """忽略某字段上的特定值迁移 from → to(精确相等匹配)。
 
-    `from` 是 Python 关键字,用 alias 承接,内部字段名 from_value。"""
+    `from` 是 Python 关键字,用 validation_alias 承接(只认入站键 `from`,
+    内部字段名 from_value)。用 validation_alias 而非 alias + populate_by_name:
+    filter 只做入站校验、从不反序列化,故只需入站别名;配上 extra="forbid",
+    配置里写 `from_value` 会被拒,严格度不打折。"""
 
     type: Literal["ignore_transitions"] = "ignore_transitions"
     field: str
-    from_value: str = Field(alias="from")
+    from_value: str = Field(validation_alias="from")
     to: str
 
     def keep(self, change: Change) -> bool:
