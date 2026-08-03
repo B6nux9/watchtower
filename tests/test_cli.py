@@ -136,10 +136,27 @@ def test_validate_missing_config_exits_1(tmp_path, capsys):
     assert "配置错误" in capsys.readouterr().err
 
 
-# ── run 骨架:adapter 未注册 → 配置错误(退出码 1),M4 前的预期行为 ─────
+# ── run:构造 adapter 阶段的配置错误(退出码 1),两例都在网络 I/O 之前 ───
 
 def test_run_unregistered_adapter_exits_1(tmp_path, capsys):
-    cfg = write_config(tmp_path)
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        _BASE_CONFIG.replace("clinicaltrials_v2", "no_such_adapter"), encoding="utf-8"
+    )
+    rc = cli.main(["run", "--config", str(cfg), "--source", "clinicaltrials"])
+    assert rc == 1
+    assert "配置错误" in capsys.readouterr().err
+
+
+def test_run_bad_adapter_params_exits_1(tmp_path, capsys):
+    """adapter 参数在 __init__ 校验,坏参数在发出任何请求之前就退 1。
+
+    (已知局限:validate 子命令看不到这一层 —— config 不认识 adapter,
+    反向依赖会成环,故只有 run 会报。见 CLAUDE.md「已知局限」。)
+    """
+    cfg = write_config(
+        tmp_path, '\n[sources.params]\nmax_records = 9999\n'  # 上限 500
+    )
     rc = cli.main(["run", "--config", str(cfg), "--source", "clinicaltrials"])
     assert rc == 1
     assert "配置错误" in capsys.readouterr().err

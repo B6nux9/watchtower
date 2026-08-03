@@ -16,3 +16,12 @@
 - config 用 TOML + stdlib `tomllib`,不引 PyYAML:SPEC §5 原写 `config.yaml` 只是惯例示意,§2 依赖清单(stdlib + httpx + pydantic)是硬约束,冲突时约束赢。SPEC 已同步改为 `config.toml`。TOML 的 `[[sources]]` / `[[sources.filters]]` 数组表足够承接这个配置形状;`from = "..."` 在 TOML 是合法裸键,filter 的 `validation_alias="from"` 原样工作。
 - CLI 退出码只在 `cli.main()` 一处映射:核心层(config/adapter/diff/filter/report)只抛类型化异常,纯函数从不 `sys.exit`。0=正常(含无变更);1=配置错误(`config.load_config` 把 pydantic `ValidationError` 与 `build_filters` 的 `ValueError` 统一收口成 `ConfigError`);2=抓取失败(adapter `fetch` 抛 `FetchError`,不写快照)。报告本体走 stdout,INFO 日志走 stderr(`uv run watchtower run 2>/dev/null` 只应见报告)。
 - 报告时间戳一律标 `UTC` 后缀、只标注不换算:`report._format_ts` 直接 `strftime("%Y-%m-%d %H:%M UTC")`,datetime 进 render 时已是 tz-aware UTC(模型层保证),render 层不做任何时区运算。双机 + cron 追加进同一 log,不标时区会变日志谜语。
+- ClinicalTrials v2 的 phase 过滤只能用 `filter.advanced=AREA[Phase](...)` 语法(Essie 表达式);`filter.phase` 参数不存在,live API 返回 400,网上教程普遍写错——不要"纠正"回 filter.phase。API 非 200 时响应体是纯文本错误信息而非 JSON,必须先查 status_code 再调 .json()。
+- stdout/stderr 在 main 里 reconfigure 为 UTF-8 是必需代码,勿当冗余清理:报告含 `━━` 与中文,Windows 控制台默认 cp1252 会 UnicodeEncodeError;getattr 兜底是因为 pytest 捕获流无 reconfigure;须在 logging.basicConfig 之前调用。
+- `phases` 数组映射成 `"/"` 连接的单个字符串(`["PHASE1","PHASE2"]` → `"PHASE1/PHASE2"`),保持 API 原序不 sorted。理由:报告可读、`ignore_transitions` 的精确串匹配直接可用、不 sorted 与"diff 如实报、等价判断留给 filter"的分层一致(真遇乱序噪音就加 filter 规则,不在 adapter 里偷偷规范化)。缺失/空列表 → None,但 `"NA"`(源明确说不分期)原样透传——None 是"字段缺失",`"NA"` 是"不适用",语义不同不许合并。**这个决定已固化进快照:改它要么造成一次全量假变更,要么得洗历史快照。**
+- adapter 重试放在"单页请求"层,不是整个 `fetch()`:已成功的页不重发,pageToken 的续接语义也不糊。分类必须区分——传输错误(断网/超时)、429、5xx 重试 1 次;**其他 4xx 立即抛 `FetchError` 不重试**(400 基本是 Essie 语法写错,重试只是把同一个语法错误再领一遍);200 但 JSON 解析失败同样不重试。SPEC 只说"重试 1 次"是因为写的时候脑子里只有网络故障,没考虑语义错误。
+- `lastUpdatePostDate` 是心跳字段,必须留在 `watch_fields` 里并被 `ignore_fields` 杀掉:CTGov 几乎每条记录都会动它,它稳定被过滤这件事反过来证明整条管道还活着。摘掉它,"无变更"和"管道悄悄死了"在报告上长得一模一样。
+
+# 已知局限(知情即可,别当 bug 修)
+- `watchtower validate` 不校验 adapter 的 `[sources.params]`:config 层不认识 adapter(反向依赖会成环),参数校验在 adapter `__init__` 里做。所以坏 params 要到 `run` 才报——退出码仍是 1、仍在任何网络 I/O 之前、不写快照,无实害,只是 validate 的承诺比看起来窄。
+- `tests/test_adapter_ctgov.py::test_phase_distribution` 的 66/52/12/2 分布断言绑定 2026-08 版 fixture;刷新 fixture 需同步更新这串数字。

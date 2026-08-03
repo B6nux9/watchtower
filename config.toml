@@ -1,16 +1,26 @@
 # Watchtower 配置(SPEC 第 5 节)。stdlib tomllib 解析。
-# M4 接入 clinicaltrials_v2 adapter 前,`watchtower run` 会因该 adapter 未注册
-# 报"配置错误"退出(码 1);`watchtower diff` / `validate` 现在即可用。
 
 [[sources]]
 id = "clinicaltrials"
 adapter = "clinicaltrials_v2"
 enabled = true
-watch_fields = ["overallStatus", "phase", "enrollmentCount", "completionDate"]
+# lastUpdatePostDate 是心跳字段:CTGov 几乎每条记录都会动它,下面的
+# ignore_fields 稳定杀掉它这件事,反过来证明整条管道还活着 —— 没有它,
+# 「无变更」和「管道悄悄死了」在报告上长得一模一样。
+watch_fields = [
+    "overallStatus",
+    "phase",
+    "enrollmentCount",
+    "completionDate",
+    "lastUpdatePostDate",
+]
 
 [sources.params]
-query = "..."
-max_records = 500
+condition = "glioblastoma"
+status = "RECRUITING"
+# phase 过滤只能走 Essie 表达式;filter.phase 参数不存在,live 返回 400
+advanced = "AREA[Phase](PHASE2 OR PHASE3)"
+max_records = 200
 
 [[sources.filters]]
 type = "ignore_fields"
