@@ -17,10 +17,18 @@ watch_fields = [
 
 [sources.params]
 condition = "glioblastoma"
-status = "RECRUITING"
-# phase 过滤只能走 Essie 表达式;filter.phase 参数不存在,live 返回 400
-advanced = "AREA[Phase](PHASE2 OR PHASE3)"
-max_records = 200
+# 集合定义为「活跃状态集」,而非单一 RECRUITING。
+# 只收 RECRUITING 时,集合内 overallStatus 恒为 RECRUITING,状态迁移根本
+# 不表现为 modified,而是记录悄悄掉出集合 —— 监控的主线信号就丢了。放宽
+# 到活跃状态集后,RECRUITING → ACTIVE_NOT_RECRUITING / SUSPENDED 这类迁移
+# 才会真正以 [变更] 出现,overallStatus 成为活字段。
+# COMPLETED / TERMINATED / WITHDRAWN 是终态,故意排除:它们会以 [删除]
+# 形式出现(记录离开活跃集),这正是想要的语义,不必纳入集合再去比状态。
+# 状态过滤和 phase 一样只能走 Essie 表达式:filter.phase 参数不存在,
+# filter.overallStatus 也承接不了这种 OR 组合,live 会返回 400。
+advanced = "AREA[Phase](PHASE2 OR PHASE3) AND AREA[OverallStatus](RECRUITING OR NOT_YET_RECRUITING OR ACTIVE_NOT_RECRUITING OR ENROLLING_BY_INVITATION OR SUSPENDED)"
+# 已探量:活跃集 totalCount = 254,留足余量(截断会让尾部记录伪装成 [删除])
+max_records = 500
 
 [[sources.filters]]
 type = "ignore_fields"
